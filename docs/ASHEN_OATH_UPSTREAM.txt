@@ -1,0 +1,3 @@
+Upstream: https://github.com/lichess-org/mobile
+Commit: 170f10d4825666079692e795b23972bb9a399c25
+Imported source snapshot; original Git history is not included.
