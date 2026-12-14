@@ -1,0 +1,44 @@
+name: Ashen Oath - Build APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Prepare standalone game
+        run: |
+          flutter create --platforms=android --org com.ashenoath --project-name ashen_oath /tmp/ashen_oath
+          cp lib/ashen_oath.dart /tmp/ashen_oath/lib/main.dart
+          cp COPYING.md /tmp/ashen_oath/
+          cp LICENSE /tmp/ashen_oath/
+          cd /tmp/ashen_oath
+          flutter pub add dartchess:0.15.0
+          sed -i 's/android:label="ashen_oath"/android:label="Ashen Oath"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Build APK
+        run: |
+          cd /tmp/ashen_oath
+          flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ashen-Oath-APK
+          path: /tmp/ashen_oath/build/app/outputs/flutter-apk/app-debug.apk
