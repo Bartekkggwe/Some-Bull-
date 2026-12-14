@@ -1,4 +1,4 @@
-name: Ashen Oath - Extract source ZIP
+name: Ashen Oath - Import and extract
 
 on:
   workflow_dispatch:
@@ -6,43 +6,56 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ashen-oath-import
+  cancel-in-progress: false
+
 jobs:
   extract:
+    if: github.repository == 'Bartekkggwe/Some-Bull-' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout selected branch
-        uses: actions/checkout@v4
+    timeout-minutes: 20
 
-      - name: Extract prototype into repository
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Import Lichess and extract Ashen Oath
         shell: bash
         run: |
           set -euo pipefail
           test -f ASHEN_OATH_pre_alpha_0.1.zip
-          test -f pubspec.yaml || { echo 'Import lichess-org/mobile first.'; exit 1; }
-          grep -Eq '^name: lichess_mobile[[:space:]]*$' pubspec.yaml
-          if [[ "${GITHUB_REPOSITORY,,}" == 'bartekkggwe/mobile' ]]; then
-            echo 'Refusing to modify Deep Violet.'
-            exit 1
-          fi
+          unzip -t ASHEN_OATH_pre_alpha_0.1.zip
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
-          unzip -t ASHEN_OATH_pre_alpha_0.1.zip
-          unzip -o ASHEN_OATH_pre_alpha_0.1.zip README.md lib/ashen_oath.dart test/ashen_oath_rules_test.dart -d "$tmp"
-          install -D -m 644 "$tmp/lib/ashen_oath.dart" lib/ashen_oath.dart
-          install -D -m 644 "$tmp/test/ashen_oath_rules_test.dart" test/ashen_oath_rules_test.dart
-          install -D -m 644 "$tmp/README.md" docs/ASHEN_OATH.md
 
-      - name: Commit extracted files
-        shell: bash
-        run: |
-          set -euo pipefail
+          if [[ ! -f pubspec.yaml ]]; then
+            upstream_sha=170f10d4825666079692e795b23972bb9a399c25
+            git init -q "$tmp/upstream"
+            git -C "$tmp/upstream" remote add origin https://github.com/lichess-org/mobile.git
+            git -C "$tmp/upstream" fetch --depth=1 origin "$upstream_sha"
+            git -C "$tmp/upstream" checkout --detach FETCH_HEAD
+            test "$(git -C "$tmp/upstream" rev-parse HEAD)" = "$upstream_sha"
+            rsync -a --ignore-existing --exclude='/.git' --exclude='/.github' "$tmp/upstream/" ./
+            mkdir -p docs
+            printf 'Upstream: https://github.com/lichess-org/mobile\nCommit: %s\nImported source snapshot; original Git history is not included.\n' "$upstream_sha" > docs/ASHEN_OATH_UPSTREAM.txt
+          fi
+
+          grep -Eq '^name: lichess_mobile[[:space:]]*$' pubspec.yaml
+          test -f lib/main.dart
+
+          unzip -o ASHEN_OATH_pre_alpha_0.1.zip README.md lib/ashen_oath.dart test/ashen_oath_rules_test.dart -d "$tmp/prototype"
+
+          install -D -m 644 "$tmp/prototype/lib/ashen_oath.dart" lib/ashen_oath.dart
+          install -D -m 644 "$tmp/prototype/test/ashen_oath_rules_test.dart" test/ashen_oath_rules_test.dart
+          install -D -m 644 "$tmp/prototype/README.md" docs/ASHEN_OATH.md
+
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- lib/ashen_oath.dart test/ashen_oath_rules_test.dart docs/ASHEN_OATH.md
-          if git diff --cached --quiet; then
-            echo 'Files are already up to date.'
-          else
-            git commit -m 'Import Ashen Oath pre-alpha source'
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m 'Import clean Lichess and Ashen Oath prototype'
+            git push origin HEAD:main
           fi
-          
